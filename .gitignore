@@ -1,0 +1,7 @@
+build/
+release/
+__pycache__/
+
+# personal data
+Data.lua
+CharTracker_chars*.json

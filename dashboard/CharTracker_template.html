@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CharTracker</title>
+<style>
+body{margin:0;padding:12px;background:#0f1013;color:#d8dade;font:13px "Segoe UI",sans-serif}
+#app table{border-collapse:separate;border-spacing:0;table-layout:fixed;background:#17191e}
+#app th,#app td{border:solid #272a31;border-width:0 1px 1px 0;padding:0 10px;height:34px;text-align:center;white-space:nowrap;overflow:hidden}
+#app td.label{text-align:left}
+#app th:first-child,#app td.handle{border-left-width:1px}
+#app td.handle{padding:0;background:#1d2026;color:#777d88;cursor:grab;font-size:16px;user-select:none}
+#app td.handle:hover{color:#d8dade;background:#2b303a}
+#app thead th{background:#1d2026;height:50px;border-top-width:1px;position:sticky;top:0;z-index:2}
+#app thead th[draggable=true]{cursor:grab}
+#app tr.bar td{text-align:left;padding:4px 10px}
+#app tr.bar .tools{margin:0;min-height:26px}
+.over{outline:2px dashed #6aa0ff;outline-offset:-3px}
+#app a{color:inherit;text-decoration:none}
+#app tbody tr:not(.gap,.bar):hover td:not(.handle){background:#2b303a}
+#app tbody tr:not(.gap,.bar):hover td.locked{background:#24452f}
+#app td.locked{background:#19251f}
+#app tr.gap td{height:12px;padding:0;background:#0f1013;border-width:0 0 1px}
+#app thead+tbody tr.split{display:none}
+#app td.mark{box-shadow:inset 0 0 0 2px #f2c94c}
+.check{display:inline-block;width:18px;height:18px;line-height:18px;border-radius:4px;background:#3fbf55;color:#08210e;font-weight:700}
+.ext{width:11px;height:11px;margin-left:5px;fill:none;stroke:currentColor;stroke-width:1.3;opacity:.6}
+#app a:hover .ext{opacity:1}
+#app td.dual{padding:0}
+.halves{display:flex;height:34px;line-height:34px}
+.half{flex:1;text-align:center;color:#4b505a;font-size:11px}
+.half+.half{border-left:1px solid #272a31}
+.half.locked{background:#19251f}
+#app tbody tr:hover .half.locked{background:#24452f}
+.half.mark{box-shadow:inset 0 0 0 2px #f2c94c}
+.half .check{font-size:13px}
+#app tr.r25 td:not(.locked,.handle){background:#121317}
+#app tr.r25 td.locked,#app tr.r25 .half.locked{background:#142019}
+.add{position:absolute;width:28px;height:28px;padding:0}
+#app .addform{position:absolute;margin:0;padding:8px;background:#14161b;border:1px solid #4a505c;border-radius:8px;box-shadow:0 8px 30px #000a;z-index:5}
+.total{position:absolute;display:flex;align-items:center;white-space:nowrap}
+.list{display:flex;flex-direction:column;max-height:260px;overflow:auto;min-width:230px}
+.list button{border:0;background:none;text-align:left;white-space:nowrap}
+.list button:hover{background:#2b303a}
+#app .addform{flex-direction:column;align-items:stretch}
+.icon{width:20px;height:20px;border-radius:4px;vertical-align:middle;margin-right:8px}
+.check.taken{background:#6b707a;color:#16181c}
+.check.ready{background:#f2c94c;color:#2b2205}
+.zero{color:#666b74}
+.sims{display:flex;justify-content:center;align-items:center;gap:16px;height:100%}
+.sims a{display:flex;align-items:center;justify-content:center;flex:0 0 24px;height:24px}
+.sims .icon{margin:0}
+.dummy{display:block;width:20px;height:20px;fill:none;stroke:#f2c94c;stroke-width:1.6;stroke-linecap:round}
+.pair{display:grid;grid-template-columns:24px 16px 24px;justify-content:center;align-items:center}
+.pair .icon{grid-column:1;justify-self:center;margin:0}
+.pair .value{grid-column:3;min-width:0}
+#app td:not(.label) .check+.size{position:absolute;margin:1px 0 0 6px}
+.size{background:#2a2e37;border-radius:4px;padding:1px 6px;margin-left:6px;color:#8d939e;font-size:11px}
+.open{cursor:pointer}
+.value{display:inline-block;min-width:52px;text-align:left}
+button,select,input{background:#1d2026;color:#d8dade;border:1px solid #3a3f4a;border-radius:4px;padding:3px 8px;font:inherit}
+button{cursor:pointer}
+input[type=number]{width:56px}
+#app thead .tools{margin:0;justify-content:center;font-weight:400}
+.remove{float:right;border:0;background:none;color:#666b74;visibility:hidden}
+#app tr:hover .remove{visibility:visible}
+.tools{display:flex;gap:8px;align-items:center;margin:6px 0}
+#pop{position:fixed;display:none;box-sizing:border-box;background:#14161b;border:1px solid #4a505c;border-radius:8px;padding:10px;box-shadow:0 8px 30px #000a;max-height:80vh;max-width:calc(100vw - 16px);overflow:auto;z-index:10}
+#grid{display:grid;grid-template-columns:repeat(var(--cols),38px);gap:4px;margin-top:8px}
+.slot{position:relative;width:36px;height:36px;border:1px solid #30343d;border-radius:4px;background:#0c0d10}
+.slot.pad{visibility:hidden}
+.slot img{width:36px;height:36px;border-radius:3px;display:block;margin:0}
+.slot b{position:absolute;right:2px;bottom:0;color:#fff;font-size:11px;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+</style>
+<main id="app"></main>
+<div id="pop"></div>
+<script>const whTooltips = {colorLinks: false, iconizeLinks: false, renameLinks: false};</script>
+<script src="https://wow.zamimg.com/js/tooltips.js"></script>
+<script>
+const db = __DATA__, now = Date.now() / 1000;
+
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem('CharTracker.' + key)) ?? fallback; } catch (e) { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem('CharTracker.' + key, JSON.stringify(value)); } catch (e) {}
+}
+
+const keyOf = c => c.realm + ' - ' + c.name;
+let order = load('order', []);
+const rank = c => { const i = order.indexOf(keyOf(c)); return i < 0 ? order.length : i; };
+const chars = Object.values(db).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+const SECTIONS = ['professions', 'currency', 'quests', 'raids', 'inventory', 'talents'];
+let sections = load('sections', SECTIONS).filter(s => SECTIONS.includes(s));
+// a saved order from before the quests section: put it right above the raids
+if (!sections.includes('quests') && sections.includes('raids')) sections.splice(sections.indexOf('raids'), 0, 'quests');
+sections.push(...SECTIONS.filter(s => !sections.includes(s)));
+const DEFAULT_ROWS = ['49426', '47241'];   // Frost and Triumph cannot be removed
+const SARONITE = '49908', SARONITE_PRICE = 23;   // Primordial Saronite, in Emblems of Frost
+let rows = [...DEFAULT_ROWS, ...load('currencies', []).filter(id => !DEFAULT_ROWS.includes(id))];   // ids of currency or item rows
+const marks = load('marks', {});
+const perRow = {bags: 8, bank: 14, ...load('cols', {})};
+
+// professions are shown in this order: the first goes to row 1, the second to row 2
+const PROFESSIONS = {
+  Engineering: 'trade_engineering', Mining: 'trade_mining', Herbalism: 'spell_nature_naturetouchgrow',
+  Skinning: 'inv_misc_pelt_wolf_01', Alchemy: 'trade_alchemy', Blacksmithing: 'trade_blacksmithing',
+  Leatherworking: 'inv_misc_armorkit_17', Inscription: 'inv_inscription_tradeskill01',
+  Jewelcrafting: 'inv_misc_gem_01', Enchanting: 'trade_engraving', Tailoring: 'trade_tailoring'};
+const GATHERING = ['Mining', 'Herbalism', 'Skinning'];
+const guide = name => `https://www.wowhead.com/wotlk/guide/professions/${name.toLowerCase()}/` +
+  (GATHERING.includes(name) ? 'overview-leveling-routes' : 'leveling-1-450');
+const CLASS = {DEATHKNIGHT:'#C41F3B', DRUID:'#FF7D0A', HUNTER:'#ABD473', MAGE:'#69CCF0', PALADIN:'#F58CBA',
+  PRIEST:'#FFFFFF', ROGUE:'#FFF569', SHAMAN:'#0070DE', WARLOCK:'#9482C9', WARRIOR:'#C79C6E'};
+const QUALITY = ['#9d9d9d', '#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000', '#e6cc80', '#e6cc80'];
+const KNOWN = {'49426': 'Emblem of Frost', '47241': 'Emblem of Triumph', '44990': "Champion's Seal"};
+
+// always shown
+const MAIN_RAIDS = ['Ruby Sanctum', 'Icecrown Citadel', 'Trial of the Crusader'];
+// other level 80 raids in priority order, shown when somebody is saved; anything else is Classic or TBC
+const OTHER_80 = ['Vault of Archavon', 'Ulduar', 'Naxxramas', 'Eye of Eternity', 'Obsidian Sanctum', "Onyxia's Lair"];
+// normal and heroic have separate lockouts here, so the cell is split in two
+const SPLIT_RAIDS = ['Trial of the Crusader'];
+const RAID_ICONS = {
+  'Ruby Sanctum': 'spell_shadow_twilight', 'Icecrown Citadel': 'achievement_boss_lichking',
+  'Trial of the Crusader': 'achievement_reputation_argentcrusader', 'Vault of Archavon': 'inv_essenceofwintergrasp',
+  'Ulduar': 'achievement_boss_yoggsaron_01', 'Naxxramas': 'achievement_boss_kelthuzad_01',
+  "Onyxia's Lair": 'achievement_boss_onyxia', 'Eye of Eternity': 'achievement_boss_malygos_01',
+  'Obsidian Sanctum': 'achievement_dungeon_coablackdragonflight_10man'};
+
+function el(tag, parent, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  if (parent) parent.append(e);
+  return e;
+}
+function icon(parent, name) {
+  const img = el('img', parent, undefined, 'icon');
+  const url = n => 'https://wow.zamimg.com/images/wow/icons/medium/' + n + '.jpg';
+  img.onerror = () => { img.onerror = null; img.src = url('inv_misc_questionmark'); };
+  img.src = url(name || 'inv_misc_questionmark');
+  img.alt = '';
+  return img;
+}
+function link(parent, href, tip) {
+  const a = el('a', parent);
+  a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.draggable = false;
+  if (tip) a.dataset.wowhead = tip;
+  return a;
+}
+const itemLink = (parent, id) => link(parent, 'https://www.wowhead.com/wotlk/item=' + id, `item=${id}&domain=wotlk`);
+const short = n => n.replace(/^The /, '');
+const active = c => (c.raids || []).filter(r => r.reset > now);
+const itemsOf = data => Object.values((data && data.items) || {}).filter(Boolean);
+const date = t => new Date(t * 1000).toLocaleString('en-GB');
+
+// ---- drag and drop ----
+function draggable(handle, type, id, target, drop) {
+  handle.draggable = true;
+  handle.ondragstart = e => e.dataTransfer.setData(type, id);
+  target.addEventListener('dragover', e => {
+    if (!e.dataTransfer.types.includes(type)) return;
+    e.preventDefault(); target.classList.add('over');
+  });
+  target.addEventListener('dragleave', e => { if (!target.contains(e.relatedTarget)) target.classList.remove('over'); });
+  target.addEventListener('drop', e => {
+    if (!e.dataTransfer.types.includes(type)) return;
+    e.preventDefault(); target.classList.remove('over');
+    drop(e.dataTransfer.getData(type));
+  });
+}
+function move(list, from, to) {
+  const a = list.indexOf(from), b = list.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return false;
+  list.splice(b, 0, ...list.splice(a, 1));
+  return true;
+}
+
+// ---- one table for everything: names on top, every section is a tbody ----
+const EXTERNAL = '<svg class="ext" viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2H2v8h8V7M7 2h3v3M10 2L5.5 6.5"/></svg>';
+function table(box) {
+  const t = el('table', box);
+  t.style.width = 284 + 150 * chars.length + 'px';
+  const group = el('colgroup', t);
+  el('col', group).style.width = '24px';
+  el('col', group).style.width = '260px';
+  chars.forEach(() => el('col', group).style.width = '150px');
+  const head = el('tr', el('thead', t));
+  const corner = el('th', head);
+  corner.colSpan = 2;
+  const tools = el('div', corner, undefined, 'tools');
+  for (const [key, label] of [['bags', 'Bags'], ['bank', 'Bank']]) {
+    const wrap = el('label', tools, label + ' ');
+    const input = el('input', wrap);
+    input.type = 'number'; input.min = 1; input.max = 40; input.value = perRow[key];
+    input.title = label + ' slots per row';
+    input.oninput = () => {
+      const n = Math.trunc(+input.value);
+      if (n >= 1 && n <= 40) { perRow[key] = n; save('cols', perRow); }
+    };
+  }
+  for (const c of chars) {
+    const th = el('th', head);
+    const a = link(th, `https://armory.warmane.com/character/${encodeURIComponent(c.name)}/${encodeURIComponent(c.realm)}/summary`);
+    a.textContent = c.name; a.style.color = CLASS[c.class];
+    a.insertAdjacentHTML('beforeend', EXTERNAL);
+    th.title = 'Drag to reorder. Updated ' + date(c.updated);
+    draggable(th, 'text/char', keyOf(c), th, from => {
+      const names = chars.map(keyOf);
+      if (!move(names, from, keyOf(c))) return;
+      order = names; save('order', order);
+      chars.sort((a, b) => rank(a) - rank(b));
+      render();
+    });
+  }
+  return t;
+}
+function gap(body, cls) {
+  // the gap inside a section leaves the handle column alone
+  el('td', el('tr', body, undefined, cls ? 'gap ' + cls : 'gap')).colSpan = chars.length + (cls ? 2 : 1);
+}
+function section(t) {
+  const body = el('tbody', t);
+  gap(body, 'split');
+  return body;
+}
+// called after the section is filled, when its number of rows is known
+function handle(body, id) {
+  const td = el('td', undefined, '⠿', 'handle');
+  td.rowSpan = body.rows.length - 1;
+  td.title = 'Drag to move: ' + id;
+  body.rows[1].prepend(td);
+  draggable(td, 'text/section', id, body, from => {
+    if (move(sections, from, id)) { save('sections', sections); render(); }
+  });
+}
+function row(body, fillLabel, fillCell) {
+  const tr = el('tr', body);
+  fillLabel(el('td', tr, undefined, 'label'));
+  for (const c of chars) fillCell(el('td', tr), c);
+  return tr;
+}
+
+// ---- professions ----
+function professions(c) {
+  const own = Object.keys(PROFESSIONS).filter(n => n in (c.professions || {}));
+  if (own.length === 1 && own[0] === 'Tailoring') own.unshift(undefined);
+  return own;
+}
+function professionsSection(t) {
+  const body = section(t);
+  for (const i of [0, 1]) row(body, td => td.append('Profession ' + (i + 1)), (td, c) => {
+    const name = professions(c)[i];
+    if (!name) { td.textContent = '—'; td.className = 'zero'; return; }
+    const a = link(td, guide(name));
+    a.className = 'pair';
+    a.title = name;
+    icon(a, PROFESSIONS[name]);
+    el('span', a, c.professions[name], 'value');
+  });
+}
+
+// ---- currency and tracked items ----
+const currencyIds = [...new Set(chars.flatMap(c => Object.keys(c.currency || {})))];
+const isCurrency = id => id in KNOWN || currencyIds.includes(id);
+const allItems = () => chars.flatMap(c => [...itemsOf(c.bags), ...itemsOf(c.bank)]);
+const currencyName = id => chars.map(c => (c.currencyNames || {})[id]).find(Boolean) || KNOWN[id];
+function rowName(id) {
+  if (isCurrency(id)) return currencyName(id) || 'Currency ' + id;
+  return (allItems().find(i => String(i.id) === id && i.name) || {}).name || 'Item ' + id;
+}
+function rowIcon(id) {
+  return chars.map(c => (c.icons || {})[id]).find(Boolean) ||
+    (allItems().find(i => String(i.id) === id && i.icon) || {}).icon;
+}
+function valueCell(td, id, iconName, n) {
+  const a = id ? itemLink(td, id) : el('span', td);
+  a.className = 'pair';
+  icon(a, iconName);
+  el('span', a, typeof n === 'number' ? n.toLocaleString('en-US') : n, 'value');
+  if (!n || n === '—') td.className = 'zero';
+}
+
+let adding = false, placeAdd;
+function currencySection(t) {
+  const body = section(t);
+  const trs = {};
+  trs.gold = row(body, td => { icon(td, 'inv_misc_coin_01'); td.append('Gold'); },
+      (td, c) => valueCell(td, null, 'inv_misc_coin_01', c.gold || 0));
+  for (const id of rows) {
+    const iconName = rowIcon(id);
+    trs[id] = row(body, td => {
+      const a = itemLink(td, id);
+      icon(a, iconName); a.append(rowName(id));
+      if (DEFAULT_ROWS.includes(id)) return;
+      const x = el('button', td, '×', 'remove');
+      x.title = 'Remove row';
+      x.onclick = () => { rows = rows.filter(r => r !== id); save('currencies', rows); render(); };
+    }, (td, c) => {
+      let n = (c.currency || {})[id] || 0;
+      if (!isCurrency(id)) {
+        n = c.bags || c.bank ? [...itemsOf(c.bags), ...itemsOf(c.bank)]
+          .filter(i => String(i.id) === id).reduce((sum, i) => sum + (i.count || 1), 0) : '—';
+        td.title = c.bank ? 'Bags + bank' : 'Bags only, bank has not been scanned';
+      }
+      valueCell(td, id, iconName, n);
+    });
+  }
+
+  // totals of all characters, outside the table, level with their rows
+  const sum = f => chars.reduce((n, c) => n + f(c), 0);
+  const frost = c => (c.currency || {})['49426'] || 0;
+  const total = (tr, itemId, iconName, n, title) => {
+    const box = el('div', app, undefined, 'total');
+    box.title = title;
+    const a = itemId ? itemLink(box, itemId) : box;
+    const img = icon(a, iconName);
+    el('span', a, n.toLocaleString('en-US'));
+    return {tr, box, img};
+  };
+  const totals = [
+    total(trs.gold, null, 'inv_misc_coin_01', sum(c => c.gold || 0), 'Gold on all characters'),
+    total(trs['49426'], SARONITE, rowIcon(SARONITE), sum(c => Math.floor(frost(c) / SARONITE_PRICE)),
+      'Primordial Saronite to buy: ' + chars.map(c => c.name + ' ' + Math.floor(frost(c) / SARONITE_PRICE)).join(', ')),
+    total(trs['47241'], null, rowIcon('47241'), sum(c => (c.currency || {})['47241'] || 0), 'Emblem of Triumph on all characters')];
+  // nobody carries Saronite, so ask Wowhead for its icon name
+  if (!rowIcon(SARONITE)) fetch(`https://nether.wowhead.com/tooltip/item/${SARONITE}?dataEnv=8&locale=0`)
+    .then(r => r.json()).then(d => { if (d.icon) totals[1].img.src = `https://wow.zamimg.com/images/wow/icons/medium/${d.icon}.jpg`; })
+    .catch(() => {});
+
+  // the + button sits outside the table, level with the last row of this section
+  adding = false; busy();
+  const plus = el('button', app, '+', 'add');
+  placeAdd = () => {
+    const x = body.parentNode.getBoundingClientRect().right + scrollX + 8;
+    for (const {tr, box} of totals) {
+      const r = tr.getBoundingClientRect();
+      box.style.left = x + 'px'; box.style.top = r.top + scrollY + 'px'; box.style.height = r.height + 'px';
+    }
+    const last = body.rows[body.rows.length - 1], r = last.getBoundingClientRect();
+    const beside = totals.find(t => t.tr === last);   // do not cover a total
+    plus.style.left = (beside ? beside.box.getBoundingClientRect().right + scrollX + 8 : x) + 'px';
+    plus.style.top = r.top + scrollY + (r.height - 28) / 2 + 'px';
+  };
+  plus.title = 'Add a currency or item row';
+  const form = el('form', app, undefined, 'tools addform');
+  form.style.display = 'none';
+  const add = id => {
+    if (!(+id > 0)) return;
+    if (!rows.includes(id)) rows.push(id);
+    save('currencies', rows);
+    adding = false; busy(); render();
+  };
+  // a native select cannot show icons everywhere, so this is a list of buttons
+  const list = el('div', form, undefined, 'list');
+  for (const id of currencyIds.filter(id => !rows.includes(id))) {
+    const option = el('button', list);
+    option.type = 'button';
+    icon(option, rowIcon(id));
+    option.append(currencyName(id) || 'Currency ' + id);
+    option.onclick = () => add(id);
+  }
+  const manual = el('div', form, undefined, 'tools');
+  el('span', manual, 'or item ID');
+  const input = el('input', manual);
+  input.type = 'number'; input.min = 1; input.step = 1;
+  el('button', manual, 'Add');
+  plus.onclick = () => {
+    adding = !adding; busy();
+    form.style.display = adding ? '' : 'none';
+    const r = plus.getBoundingClientRect();
+    form.style.left = Math.max(8, r.right + scrollX - form.offsetWidth) + 'px';
+    form.style.top = r.bottom + scrollY + 4 + 'px';
+  };
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (input.value) add(String(Math.trunc(+input.value)));
+  };
+}
+
+// ---- daily and weekly quests ----
+// the weekly reset moment is taken from any level 80 raid lockout, they reset together
+function weekStart() {
+  const week = 7 * 86400;
+  const raid = chars.flatMap(c => c.raids || []).filter(r => [...MAIN_RAIDS, ...OTHER_80].includes(short(r.name)))
+    .sort((a, b) => b.reset - a.reset)[0];
+  if (raid) save('weekReset', raid.reset);
+  const reset = raid ? raid.reset : load('weekReset', 6 * 86400 + 3 * 3600);   // fallback: Wednesday 03:00 UTC
+  return reset - Math.ceil((reset - now) / week) * week;
+}
+function questsSection(t) {
+  const body = section(t);
+  row(body, td => { icon(td, 'inv_misc_frostemblem_01'); td.append('Daily random heroic'); td.title = '2 × Emblem of Frost'; },
+    (td, c) => {
+      markable(td, keyOf(c) + '|daily');
+      if (!c.daily || c.daily.reset <= now) return;
+      td.classList.add('locked');
+      el('span', td, '✓', 'check');
+      td.title = 'Resets ' + date(c.daily.reset);
+    });
+  const start = weekStart();
+  row(body, td => { icon(td, 'inv_misc_note_01'); td.append('Weekly raid quest'); },
+    (td, c) => {
+      markable(td, keyOf(c) + '|weekly');
+      const q = c.weekly;
+      if (!q || (q.state === 'done' && q.at < start)) return;
+      // grey: taken, yellow: ready to turn in, green: turned in
+      const [cls, label] = q.state === 'done' ? ['', 'turned in']
+        : q.state === 'complete' ? [' ready', 'ready to turn in'] : [' taken', 'taken'];
+      if (q.state === 'done') td.classList.add('locked');
+      el('span', td, '✓', 'check' + cls);
+      td.title = q.title + ': ' + label;
+    });
+  return body;
+}
+
+// ---- raid lockouts ----
+function raidGroups() {
+  const saved = chars.flatMap(active).map(r => [short(r.name), r.size]);
+  const extra = names => saved.filter(([n, s], i) => names(n) && saved.findIndex(([m, t]) => m === n && t === s) === i)
+    .sort((a, b) => a[0].localeCompare(b[0]) || b[1] - a[1]);
+  const main = [['Ruby Sanctum', 25], ['Icecrown Citadel', 25], ['Ruby Sanctum', 10], ['Icecrown Citadel', 10],
+    ['Trial of the Crusader', 25], ['Trial of the Crusader', 10]];
+  const other = extra(n => OTHER_80.includes(n)).sort((a, b) => OTHER_80.indexOf(a[0]) - OTHER_80.indexOf(b[0]) || b[1] - a[1]);
+  const old = extra(n => !MAIN_RAIDS.includes(n) && !OTHER_80.includes(n));
+  return [[...main, ...other], old];
+}
+const lockout = (c, name, size) => active(c).find(r => short(r.name) === name && r.size === size);
+function markable(td, key) {
+  if (marks[key]) td.classList.add('mark');
+  td.oncontextmenu = e => {
+    e.preventDefault();
+    if (td.classList.toggle('mark')) marks[key] = 1; else delete marks[key];
+    save('marks', marks);
+  };
+}
+function splitCell(td, c, name, size) {
+  td.className = 'dual';
+  const box = el('div', td, undefined, 'halves');
+  for (const heroic of [false, true]) {
+    const half = el('div', box, undefined, 'half');
+    const mode = heroic ? 'HC' : 'N';
+    markable(half, `${keyOf(c)}|${name}|${size}` + (heroic ? '|hc' : ''));
+    const r = active(c).find(r => short(r.name) === name && r.size === size && !!r.heroic === heroic);
+    half.title = (heroic ? 'Heroic' : 'Normal') + (r ? ', resets ' + date(r.reset) : '');
+    if (!r) { half.textContent = mode; continue; }
+    half.classList.add('locked');
+    el('span', half, '✓', 'check');
+  }
+}
+function raidsSection(t) {
+  const groups = raidGroups();
+  const body = section(t);
+  groups.filter(g => g.length).forEach((group, i) => {
+    if (i) gap(body);
+    for (const [name, size] of group) {
+      const tr = row(body,
+      td => { icon(td, RAID_ICONS[name]); td.append(name); el('span', td, size, 'size'); },
+      (td, c) => {
+        if (SPLIT_RAIDS.includes(name)) return splitCell(td, c, name, size);
+        markable(td, `${keyOf(c)}|${name}|${size}`);
+        const r = lockout(c, name, size);
+        if (!r) return;
+        td.classList.add('locked');
+        el('span', td, '✓', 'check');
+        if (r.heroic) el('span', td, 'HC', 'size');
+        td.title = 'Resets ' + date(r.reset);
+      });
+      if (size === 25) tr.classList.add('r25');
+    }
+  });
+}
+
+// ---- bags and bank popup ----
+let timer, shown = null, pinned = false;
+function busy() { window.ctBusy = pinned || adding; }   // no auto reload while working
+function hide() { clearTimeout(timer); pop.style.display = 'none'; shown = null; pinned = false; busy(); }
+const hideSoon = () => { clearTimeout(timer); if (!pinned) timer = setTimeout(hide, 400); };
+pop.onmouseenter = () => clearTimeout(timer);
+pop.onmouseleave = hideSoon;
+document.addEventListener('click', e => { if (pinned && !pop.contains(e.target)) hide(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+
+function show(cell, c, key, label) {
+  clearTimeout(timer);
+  shown = [cell, c, key, label];
+  const data = c[key];
+  pop.textContent = '';
+  el('div', pop, data ? `${c.name}: ${label}, ${itemsOf(data).length} of ${data.size} slots used, ${date(data.updated)}` : `${label} of ${c.name} has not been scanned yet`);
+  if (data) {
+    const cols = perRow[key], grid = el('div', pop);
+    grid.id = 'grid';
+    grid.style.setProperty('--cols', cols);
+    // an incomplete row goes on top, so the grid stays aligned to the bottom right
+    for (let i = (cols - data.size % cols) % cols; i > 0; i--) el('div', grid, undefined, 'slot pad');
+    for (let i = 1; i <= data.size; i++) {
+      const slot = el('div', grid, undefined, 'slot');
+      const item = (data.items || {})[i];
+      if (!item) continue;
+      const tip = `item=${item.id}&domain=wotlk` + (item.ench ? '&ench=' + item.ench : '') + (item.rand ? '&rand=' + item.rand : '');
+      const a = link(slot, 'https://www.wowhead.com/wotlk/item=' + item.id, tip);
+      icon(a, item.icon).className = '';
+      if (item.quality > 1) slot.style.borderColor = QUALITY[item.quality];
+      if (item.count > 1) el('b', slot, item.count);
+    }
+  }
+  pop.style.display = 'block';
+  // above the inventory section (popup bottom right = section top right), if it fits, so it grows up and left
+  const t = cell.closest('tbody').getBoundingClientRect(), r = cell.getBoundingClientRect();
+  const above = t.top - pop.offsetHeight;
+  const right = above >= 0 ? Math.min(t.right, document.documentElement.clientWidth - 8) : r.right;
+  const x = right - pop.offsetWidth;
+  const below = r.bottom + 4;
+  const y = above >= 0 ? above : below + pop.offsetHeight < innerHeight ? below : Math.max(8, r.top - pop.offsetHeight - 4);
+  pop.style.left = Math.max(8, Math.min(x, document.documentElement.clientWidth - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = y + 'px';
+}
+
+function inventorySection(t) {
+  const body = section(t);
+  for (const [key, label, img] of [['bags', 'Bags', 'inv_misc_bag_08'], ['bank', 'Bank', 'inv_misc_bag_10_blue']])
+    row(body, td => { icon(td, img); td.append(label); }, (td, c) => {
+      const data = c[key];
+      td.className = data ? 'open' : 'zero';
+      td.textContent = data ? itemsOf(data).length + '/' + data.size : '—';
+      // a short delay, so crossing other cells on the way to the popup does not switch it
+      td.onmouseenter = () => {
+        clearTimeout(timer);
+        if (!pinned) timer = setTimeout(() => show(td, c, key, label), shown ? 300 : 80);
+      };
+      td.onmouseleave = hideSoon;
+      td.onclick = e => { e.stopPropagation(); show(td, c, key, label); pinned = true; busy(); };
+    });
+}
+
+// ---- talents and gear sets: click copies the wowsims JSON ----
+// wowsims link: default settings of the spec (snapshot of wowsims defaults, 2026-12-26) plus the character.
+// All settings are in the link, so whatever the browser has saved for that page is overwritten.
+const SIM = {"specs":{"balance_druid":["balance_druid","KgUIrAJAAQokCAIQAjACOAFIAVgBcAKAAQGQAQHgAvQDsAECwAEB0AEB6AEBQhEIASACMAFAAVABWAFwAagBARIAGkEQASIHCAEwAYgBAXoICAEQAhgCcAEyBBoCCgCaAQDCAgIYAcgCyAGJAgAAAAAAADJA2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAJAAQoAQgASABoyEAEiAHoAMgQaAgoAmgEAwgICGAHIAsgBiQIAAAAAAAAyQNoBANkCAAAAAAAAJkDgAgEi3gIJAAAAAAAAXkAy0gIgUBgHKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAMNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],"feral_druid":["feral_druid","KgUIrAJAAQoZCAIwAjgBUAJgAYABAagBAdABAeABAegBAUIUCAEgAkABcAGAAQGgAQGoAQG4AQESAjgBGjMQASIECAIwAXoECAEYArIBBhoEEGQgAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABorEAEiAHoAsgEGGgQQZCABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"feral_tank_druid":["feral_tank_druid","KgcIrAJAASABChwIAhACMAJQAmABiAECsAEC2AEBiAIB6AEB8AECQhAgAjABSAFYAXgBoAEB4AECOgIQARICOAEaURABIgsQCBgHMAF4AYgBAXoGCAEYAjAB0gENGgsKABEAAAAAAAA0QJoBCRFmZmZmZmbWP8ICAhgByALIAbgBAdoBAiAG2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAAAAA=","KgcIrAJAASABCgBCABIAGkAQASIAegDSAQ0aCwoAEQAAAAAAADRAmgEJEWZmZmZmZtY/wgICGAHIAsgBuAEB2gECIAbZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAA=="],"restoration_druid":["restoration_druid","KgUIrAI4AQogCAIQAjACOAFIAVgBcAKAAQGQAQGwAQLAAQHQAQHoAQFCEQgBIAIwAUABUAFYAXABqAEBEgAaPxABIgQIATABeggIARACGAJwAaoCBBoCCgCaAQDCAgIYAcgCyAGJAgAAAAAAADJA2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAI4AQoAQgASABozEAEiAHoAqgIEGgIKAJoBAMICAhgByALIAYkCAAAAAAAAMkDaAQDZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="],"hunter":["hunter","KgUIrAJAAQoaCAIQAjACOAFQAmABcAKIAQKwAQLQAQHoAQFCDQgBIAIoAUABeAGoAQESABprEAIiBAgCMAF6CAgBEAIYAnABOjsaOQgCEB8aFggCEAEoAUADSAOYAQHAAQPIAQHYAQEhAAAAAAAA8D85zczMzMzM7D9BAAAAAABAn0AoAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABpfEAIiAHoAOjsaOQgCEB8aFggCEAEoAUADSAOYAQHAAQPIAQHYAQEhAAAAAAAA8D85zczMzMzM7D9BAAAAAABAn0AoAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEi3gIJAAAAAAAAXkAy0gIgUBgHKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAMNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],"hunter_bm":["hunter","KgUIrAJAAQoaCAIQAjACOAFQAmABcAKIAQKwAQLQAQHoAQFCDQgBIAIoAUABeAGoAQESABpxEAIiBAgCMAF6CAgBEAIYAnABOkEaPwgCEB8aHAgCEAEoAUADSAOYAQKwAQHAAQPIAQHYAQHgAQIhAAAAAAAA8D85zczMzMzM7D9BAAAAAABAn0AoAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABplEAIiAHoAOkEaPwgCEB8aHAgCEAEoAUADSAOYAQKwAQHAAQPIAQHYAQHgAQIhAAAAAAAA8D85zczMzMzM7D9BAAAAAABAn0AoAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEi3gIJAAAAAAAAXkAy0gIgUBgHKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAMNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],"mage_arcane":["mage","KgUIrAJAAQocCAI4AUgB4AL0A6gBAbABAsABAdABAeABAugBAUIKCAEYATABQAFYARICMAEaQxADIgQIATABegkIARACcAGwAQFCCBoGCAIYYyIAmgEAwgICGAHIAsgBiQIAAAAAAAA0QNoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABo0EAMiAHoAQgYaBAgCIgCaAQDCAgIYAcgCyAGJAgAAAAAAADRA2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"mage_fire":["mage","KgUIrAJAAQocCAI4AUgB4AL0A6gBAbABAsABAdABAeABAugBAUIKCAEYATABQAFYARICMAEaQxADIgQIATABegkIARACcAGwAQFCCBoGCAIYYyIAmgEAwgICGAHIAsgBiQIAAAAAAAA0QNoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABo0EAMiAHoAQgYaBAgCIgCaAQDCAgIYAcgCyAGJAgAAAAAAADRA2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"mage_frost":["mage","KgUIrAJAAQocCAI4AUgB4AL0A6gBAbABAsABAdABAeABAugBAUIKCAEYATABQAFYARICMAEaShADIgQIATABegkIARACcAGwAQFCDxoNCAIiADmamZmZmZm5P5oBAMICAhgByALIAYkCAAAAAAAANEDaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAJAAQoAQgASABo9EAMiAHoAQg8aDQgCIgA5mpmZmZmZuT+aAQDCAgIYAcgCyAGJAgAAAAAAADRA2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"holy_paladin":["holy_paladin","KgUIrAI4AQouCAIQAjACOAFgAXABgAEBkAEB4AL0A6gBAbABAdABAeABAYgCAegBAfABAvgBAkIiCAEQARgBIAIwAVABWAFwAYgBAaABAagBAaACAdgBAvgBARIAGjcQBCIECAEwAXoICAEQAhgCIAGyAgYaBAgCEAKaAQDCAgIYAcgCyAHaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAI4AQoAQgASABorEAQiAHoAsgIGGgQIAhACmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"protection_paladin":["protection_paladin","KgcIrAJAASABCi4IAhACMAI4AWABcAGAAQGQAQHgAvQDqAEBsAEB0AEB4AEBiAIB6AEB8AEC+AECQiIIARABGAEgAjABUAFYAXABiAEBoAEBqAEBoAIB2AEC+AEBOgIQARIAGkMQBCIECAQwAXoICAEQAhgCIAHKAQQaAhgDmgEJEWZmZmZmZtY/wgICGAHIAsgBuAEB2gECIAbZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAA==","KgcIrAJAASABCgBCABIAGjcQBCIAegDKAQQaAhgDmgEJEWZmZmZmZtY/wgICGAHIAsgBuAEB2gECIAbZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAA=="],"retribution_paladin":["retribution_paladin","KgUIrAJAAQoqCAIoATgBSAFQAlgBeAGAAQGQAQHgAvQDqAEBuAEBwAEB0AEB4AEB6AEBQhkIARABGAEgAigBUAFYAXABoAEBqAEBuAEBEgAaMxAEIgQIAjABegcIARgCgAEBSgQaAhgDmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAJAAQoAQgASABooEAQiAHoASgQaAhgDmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"healing_priest":["healing_priest","KgUIrAI4AQokCAIQAjACOAFIAVgBcAKAAQGQAQHgAvQDsAECwAEB0AEB6AEBQgJQARIAGkAQBSIECAEwAXoGCAEQAnABkgIRGg8YAQgBEgAhAAAAAAAAFECaAQDCAgIYAcgCyAHaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAI4AQoAQgASABo2EAUiAHoAkgIRGg8YAQgBEgAhAAAAAAAAFECaAQDCAgIYAcgCyAHaAQDZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="],"shadow_priest":["shadow_priest","KgUIrAJAAQokCAIQAjACOAFIAVgBcAKAAQGQAQHgAvQDsAECwAEB0AEB6AEBQhEIASACMAFAAVABWAFwAagBARIAGjcQBSIECAEwAXoICAEQAhgCcAFSBBoCEAGaAQDCAgIYAcgCyAHQAmTaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAJAAQoAQgASABorEAUiAHoAUgQaAhABmgEAwgICGAHIAsgB0AJk2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"rogue":["rogue","KgUIrAJAAQoXCAIwAmgBcAKAAQGoAQG4AQHQAQHoAQFCECACOAFAAVgBcAGIAQGoAQESABo8EAYiBAgCMAF6BAgBGAJaEBoOEAIYASAUMJADRc3MzD2aAQDCAgIYAcgCyAHaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAJAAQoAQgASABo0EAYiAHoAWhAaDhACGAEgFDCQA0XNzMw9mgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"elemental_shaman":["elemental_shaman","KgUIrAJAAQoTCAI4AUgB4AL0A7ABAsABAdABAUIMCAEYASACKAFAAVgBEgAaSBAHIgQIATABegYIARACcAFiEBoOCAEaCggBEAMYAyABMAGaAQDCAgIYAcgCyAGJAgAAAAAAADRA2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAJAAQoAQgASABo+EAciAHoAYhAaDggBGgoIARADGAMgATABmgEAwgICGAHIAsgBiQIAAAAAAAA0QNoBANkCAAAAAAAAJkDgAgEi3gIJAAAAAAAAXkAy0gIgUBgHKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAMNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],"enhancement_shaman":["enhancement_shaman","KgUIrAJAAQoaCAI4AUgBUAJwApABAeAC9AOwAQLAAQHQAQFCFAgBGAEgAigBUAFYAXABqAEBuAEBEgAaRhAHIgQIAjABegkIARACGAKAAQGSARQaEggCGAMgASgCMggIARACGAEgAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABo5EAciAHoAkgEUGhIIAhgDIAEoAjIICAEQAhgBIAGaAQDCAgIYAcgCyAHaAQDZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="],"restoration_shaman":["restoration_shaman","KgUIrAI4AQoMCAI4AUgBsAEC0AEBQgoIARgBIAIoAVgBEgAaMxAHIgQIATABegYIARACcAG6AgQaAggBmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAI4AQoAQgASABopEAciAHoAugIEGgIIAZoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEi3gIJAAAAAAAAXkAy0gIgUBgHKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAMNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAA+D9gAVowAAAAAAAAAAAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],"warlock_affliction":["warlock","KgUIrAJAAQokCAIQAjACOAFIAVgBcAKAAQGQAQHgAvQDsAECwAEB0AEB6AEBQg8IASACMAFAAVABcAGoAQESABpIEAgiBAgBMAF6CAgBEAIYAnABagoaCAgBEAQYASgBmgEAwgICGAHIAsgB0AKWAYkCAAAAAAAAOUDaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAJAAQoAQgASABo8EAgiAHoAagoaCAgBEAQYASgBmgEAwgICGAHIAsgB0AKWAYkCAAAAAAAAOUDaAQDZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="],"warlock_demonology":["warlock","KgUIrAJAAQokCAIQAjACOAFIAVgBcAKAAQGQAQHgAvQDsAECwAEB0AEB6AEBQg8IASACMAFAAVABcAGoAQESABpIEAgiBAgBMAF6CAgBEAIYAnABagoaCAgBEAUYASgBmgEAwgICGAHIAsgB0AKWAYkCAAAAAAAAOUDaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAJAAQoAQgASABo8EAgiAHoAagoaCAgBEAUYASgBmgEAwgICGAHIAsgB0AKWAYkCAAAAAAAAOUDaAQDZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="],"warlock_destruction":["warlock","KgUIrAJAAQokCAIQAjACOAFIAVgBcAKAAQGQAQHgAvQDsAECwAEB0AEB6AEBQg8IASACMAFAAVABcAGoAQESABpIEAgiBAgBMAF6CAgBEAIYAnABagoaCAgBEAEYAigBmgEAwgICGAHIAsgB0AKWAYkCAAAAAAAAOUDaAQDZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","KgUIrAJAAQoAQgASABo8EAgiAHoAagoaCAgBEAEYAigBmgEAwgICGAHIAsgB0AKWAYkCAAAAAAAAOUDaAQDZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="],"warrior":["warrior","KgUIrAJAAQoaCAIwAmgBcAGAAQGoAQHQAQHoAQH4AQLQAgJCESACMAFAAXABiAEBqAEBuAEBEgAaNBAJIgQIAjABegQIARgCcggaBhABIAEYApoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEiiwMJAAAAAADAckARAAAAAAAAFEAZmpmZmZmZyT85AAAAAAAA0D8hZmZmZmZm1j8y2wIgUxgFKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAycRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5AAAAAAC970BBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","KgUIrAJAAQoAQgASABosEAkiAHoAcggaBhABIAEYApoBAMICAhgByALIAdoBANkCAAAAAAAAJkDgAgEi3gIJAAAAAAAAXkAy0gIgUBgHKsACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKIlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAMNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBAAAAAAAA+D9gAVowAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"],"protection_warrior":["protection_warrior","KgcIrAJAASABCiUIAhACMAJoAXACgAEBqAEB0AEBiAIB6AEB8AEC+AEC0AICgAIBQhcQASACQAFwAYgBAagBAaACAeABAvgBAToCEAESABpIEAkiCxAEGAUwAXgBiAEBegYIARgCIAGqAQQaAiACmgEJEWZmZmZmZtY/wgICGAHIAsgBuAEB2gECIAbZAgAAAAAAACZA4AIBIosDCQAAAAAAwHJAEQAAAAAAABRAGZqZmZmZmck/OQAAAAAAANA/IWZmZmZmZtY/MtsCIFMYBSrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgMnEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOQAAAAAAve9AQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAA==","KgcIrAJAASABCgBCABIAGjcQCSIAegCqAQQaAiACmgEJEWZmZmZmZtY/wgICGAHIAsgBuAEB2gECIAbZAgAAAAAAACZA4AIBIt4CCQAAAAAAAF5AMtICIFAYByrAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiJQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgADDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQAAAAAAAPg/YAFaMAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAA=="],"dk_blood":["deathknight","KgUIrAJAAQoiCAIQAjACaAFwAYABAagBAbABAcABAdABAegBAfgBAtACAkIQIAIwAUABWAFwAYgBAagBARIAGkEQCiIJCAIwAXgBiAEBegQIARgC+gEPGg0RAAAAAAAA8D8qADABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAJAAQoAQgASABo0EAoiAHoA+gEPGg0RAAAAAAAA8D8qADABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"dk_frost":["deathknight","KgUIrAJAAQoiCAIQAjACaAFwAYABAagBAbABAcABAdABAegBAfgBAtACAkIQIAIwAUABWAFwAYgBAagBARIAGkEQCiIJCAIwAXgBiAEBegQIARgC+gEPGg0RAAAAAAAA8D8qADABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAJAAQoAQgASABo0EAoiAHoA+gEPGg0RAAAAAAAA8D8qADABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"dk_unholy":["deathknight","KgUIrAJAAQoiCAIQAjACaAFwAYABAagBAbABAcABAdABAegBAfgBAtACAkIQIAIwAUABWAFwAYgBAagBARIAGkEQCiIJCAIwAXgBiAEBegQIARgC+gEPGg0RAAAAAAAA8D8qADABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","KgUIrAJAAQoAQgASABo0EAoiAHoA+gEPGg0RAAAAAAAA8D8qADABmgEAwgICGAHIAsgB2gEA2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"tank_deathknight":["tank_deathknight","KgcIrAJAASABCh8IAhACMAJoAXABgAEBqAEB0AEB6AEB+AEC0AICgAIBQhsQARgBIAEwAUABcAGIAQGoAQHQAQLgAQL4AQE6AhABEgAaPxAKIgQIBDABegYIARgCIAGCAgIaAJoBCRFmZmZmZmbWP8ICAhgByALIAbgBAdoBAiAG2QIAAAAAAAAmQOACASKLAwkAAAAAAMByQBEAAAAAAAAUQBmamZmZmZnJPzkAAAAAAADQPyFmZmZmZmbWPzLbAiBTGAUqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDJxEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAL3vQEEAAAAAAAD4P2ABWjAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAAAAA=","KgcIrAJAASABCgBCABIAGjUQCiIAegCCAgIaAJoBCRFmZmZmZmbWP8ICAhgByALIAbgBAdoBAiAG2QIAAAAAAAAmQOACASLeAgkAAAAAAABeQDLSAiBQGAcqwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoiUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABTQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEAAAAAAAD4P2ABWjAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAAAAA="]},"races":{"RaceUnknown":0,"RaceBloodElf":1,"RaceDraenei":2,"RaceDwarf":3,"RaceGnome":4,"RaceHuman":5,"RaceNightElf":6,"RaceOrc":7,"RaceTauren":8,"RaceTroll":9,"RaceUndead":10},"profs":{"ProfessionUnknown":0,"Alchemy":1,"Blacksmithing":2,"Enchanting":3,"Engineering":4,"Herbalism":5,"Inscription":6,"Jewelcrafting":7,"Leatherworking":8,"Mining":9,"Skinning":10,"Tailoring":11}};
+
+// the game gives glyph spell ids, wowsims wants glyph item ids
+const glyphItems = fetch('https://raw.githubusercontent.com/wowsims/wotlk/master/assets/database/db.json')
+  .then(r => r.json()).then(db => Object.fromEntries(db.glyphIds.map(g => [g.spellId, g.itemId])))
+  .catch(() => null);
+
+// protobuf: n is the field number
+const varint = v => { const out = []; for (; v > 127; v = Math.floor(v / 128)) out.push(v % 128 | 128); out.push(v); return out; };
+const num = (n, v) => v ? [...varint(n * 8), ...varint(v)] : [];
+const msg = (n, bytes) => [...varint(n * 8 + 2), ...varint(bytes.length), ...bytes];
+
+// which simulator page and default set fits the talents
+function specKey(c, talents) {
+  const trees = talents.split('-');
+  const points = [0, 1, 2].map(i => [...(trees[i] || '')].reduce((sum, d) => sum + +d, 0));
+  const tree = points.indexOf(Math.max(...points));
+  const has = (t, pos) => +((trees[t] || '')[pos] || 0) > 0;
+  switch (c.class) {
+    case 'DRUID': return ['balance_druid', has(1, 21) ? 'feral_tank_druid' : 'feral_druid', 'restoration_druid'][tree];
+    case 'HUNTER': return tree === 0 ? 'hunter_bm' : 'hunter';
+    case 'MAGE': return ['mage_arcane', 'mage_fire', 'mage_frost'][tree];
+    case 'PALADIN': return ['holy_paladin', 'protection_paladin', 'retribution_paladin'][tree];
+    case 'PRIEST': return tree === 2 ? 'shadow_priest' : 'healing_priest';
+    case 'ROGUE': return 'rogue';
+    case 'SHAMAN': return ['elemental_shaman', 'enhancement_shaman', 'restoration_shaman'][tree];
+    case 'WARLOCK': return ['warlock_affliction', 'warlock_demonology', 'warlock_destruction'][tree];
+    case 'WARRIOR': return tree === 2 ? 'protection_warrior' : 'warrior';
+    case 'DEATHKNIGHT': return has(0, 23) ? 'tank_deathknight' : ['dk_blood', 'dk_frost', 'dk_unholy'][tree];
+  }
+}
+
+// every race of the Alliance; the rest are Horde
+const ALLIANCE = ['RaceHuman', 'RaceDwarf', 'RaceNightElf', 'RaceGnome', 'RaceDraenei'];
+// mode 1: raid, mode 2: level 80 training dummy
+async function simLink(c, spec, mode) {
+  const map = await glyphItems;
+  if (!map) throw new Error('No glyph data, reload');
+  const entry = SIM.specs[specKey(c, spec.talents)];
+  const page = entry[0], defaults = entry[mode];
+  const items = Object.values(spec.items || {}).flatMap(i => {
+    const gems = Object.values(i.gems || {}).flatMap(varint);
+    return msg(1, [...num(2, i.id), ...num(3, i.enchant), ...(gems.length ? msg(4, gems) : [])]);
+  });
+  const slots = ['major1', 'major2', 'major3', 'minor1', 'minor2', 'minor3'];
+  const glyphs = slots.flatMap((slot, i) => num(i + 1, map[(spec.glyphs || {})[slot]]));
+  const professions = Object.keys(PROFESSIONS).filter(n => n in (c.professions || {}));
+  const player = [...num(1, SIM.races[c.race]), ...msg(3, items),
+    ...msg(17, [...new TextEncoder().encode(spec.talents)]), ...msg(28, glyphs),
+    ...num(29, SIM.profs[professions[0]]), ...num(30, SIM.profs[professions[1]])];
+  // a second "player" field is merged into the one from the defaults
+  const bytes = new Uint8Array([...Uint8Array.from(atob(defaults), x => x.charCodeAt(0)), ...msg(3, player),
+    ...msg(5, num(6, ALLIANCE.includes(c.race) ? 1 : 2))]);   // merged into the sim settings: faction
+  const zipped = new Uint8Array(await new Response(
+    new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  // i: load every category, u (UI settings) holds the iterations
+  return `https://wowsims.github.io/wotlk/${page}/?i=gtrcmxeu#` + btoa(String.fromCharCode(...zipped));
+}
+
+const DUMMY = '<svg class="dummy" viewBox="0 0 20 20" aria-label="Dummy"><circle cx="10" cy="4" r="3"/>' +
+  '<path d="M2 8h16M10 7v10M6 18h8M7 8l1 6h4l1-6"/></svg>';
+function talentsSection(t) {
+  const body = section(t);
+  for (const n of [1, 2]) row(body, td => td.append('Spec ' + n), (td, c) => {
+    const spec = (c.specs || {})[n];
+    if (!spec) { td.textContent = '—'; td.className = 'zero'; return; }
+    if (!c.race) { td.textContent = 'relog'; td.className = 'zero'; return; }
+    // spec icon: raid, dummy icon: training dummy
+    const box = el('div', td, undefined, 'sims');
+    const make = (mode, title) => {
+      const a = link(box, '');
+      a.removeAttribute('href');   // until the link is ready
+      simLink(c, spec, mode).then(url => { a.href = url; a.title = title; })
+        .catch(e => { a.title = e.message; });
+      return a;
+    };
+    const raid = make(1, spec.name + ' raid: level 83, 5 min, raid buffs');
+    icon(raid, spec.icon);
+    const dummy = make(2, spec.name + ' dummy: level 80, 2 min, no raid buffs or consumables');
+    dummy.insertAdjacentHTML('beforeend', DUMMY);
+  });
+}
+
+const BUILD = {talents: talentsSection, professions: professionsSection, currency: currencySection, quests: questsSection, raids: raidsSection, inventory: inventorySection};
+function render() {
+  hide();
+  app.textContent = '';
+  if (!chars.length) return el('p', app, 'No characters yet. Log in and out once with the addon enabled.');
+  const t = table(app);
+  for (const id of sections) {
+    BUILD[id](t);
+    handle(t.tBodies[t.tBodies.length - 1], id);
+  }
+  placeAdd();   // after all sections, when the layout is final
+}
+render();
+</script>
