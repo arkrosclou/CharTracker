@@ -41,25 +41,28 @@ Type: filesandordirs; Name: "{app}\CharTracker\_internal*"
 Type: filesandordirs; Name: "{app}\CharTracker\python"
 Type: filesandordirs; Name: "{app}\CharTracker\src"
 Type: filesandordirs; Name: "{app}\CharTracker\dashboard"
+Type: files; Name: "{app}\CharTracker\register-task.ps1"
+Type: files; Name: "{app}\CharTracker\stop.ps1"
 
 [Files]
-; first: the setup extracts it before the installation starts
-Source: "stop.ps1"; DestDir: "{app}\CharTracker"; Flags: ignoreversion
 Source: "..\build\dist\CharTracker\*"; DestDir: "{app}\CharTracker"; Flags: recursesubdirs ignoreversion
-Source: "register-task.ps1"; DestDir: "{app}\CharTracker"; Flags: ignoreversion
 Source: "..\addon\CharTracker\CharTracker.toc"; DestDir: "{app}\Interface\AddOns\CharTracker"; Flags: ignoreversion; Tasks: addon
 Source: "..\addon\CharTracker\CharTracker.lua"; DestDir: "{app}\Interface\AddOns\CharTracker"; Flags: ignoreversion; Tasks: addon
 Source: "Data.stub.lua"; DestDir: "{app}\Interface\AddOns\CharTracker"; DestName: "Data.lua"; Flags: onlyifdoesntexist; Tasks: addon
 
 [Icons]
 Name: "{userprograms}\CharTracker\CharTracker Dashboard"; Filename: "{#PyExe}"; Parameters: """{#MainPy}"" --open"
-Name: "{userprograms}\CharTracker\Stop CharTracker"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\CharTracker\stop.ps1"""; Flags: runminimized
+Name: "{userprograms}\CharTracker\Stop CharTracker"; Filename: "{#PyExe}"; Parameters: """{app}\CharTracker\src\stop.py"""
 Name: "{userprograms}\CharTracker\Uninstall CharTracker"; Filename: "{uninstallexe}"
+
+[Registry]
+; autostart at logon of the current user
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "CharTracker"; ValueData: """{#PyExe}"" ""{#MainPy}"""; Flags: uninsdeletevalue
 
 [Run]
 ; "\." keeps the closing quote intact when the folder is a drive root
 Filename: "{#PyExe}"; Parameters: """{#MainPy}"" --setup --wow ""{app}\."""; Flags: runhidden waituntilterminated
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\CharTracker\register-task.ps1"" -Python ""{#PyExe}"" -Script ""{#MainPy}"""; Flags: runhidden waituntilterminated; StatusMsg: "Starting CharTracker..."
+Filename: "{#PyExe}"; Parameters: """{#MainPy}"""; Flags: nowait; StatusMsg: "Starting CharTracker..."
 Filename: "{#PyExe}"; Parameters: """{#MainPy}"" --open"; Description: "Open the dashboard"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
@@ -85,24 +88,35 @@ begin
   Result := CheckForMutexes('Local\CharTrackerDesktop');
 end;
 
-// stops only processes started from our folder, never other Python programs
+// Terminates only processes started from our folder, never other Python programs.
+// Uses WMI directly, so no PowerShell or other helper program is involved.
 procedure KillApp;
 var
-  Script: String;
-  Code: Integer;
+  Service, List, Item: Variant;
+  Root: String;
+  I: Integer;
 begin
-  if IsUninstaller then
-    Script := ExpandConstant('{app}\CharTracker\stop.ps1')
-  else
-  begin
-    ExtractTemporaryFile('stop.ps1');
-    Script := ExpandConstant('{tmp}\stop.ps1');
+  Root := Lowercase(ExpandConstant('{app}\CharTracker\'));
+  try
+    Service := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Service.ConnectServer('.', 'root\CIMV2');
+    List := Service.ExecQuery('SELECT * FROM Win32_Process WHERE Name = ''pythonw.exe'' OR Name = ''CharTracker.exe''');
+    for I := 0 to List.Count - 1 do
+    begin
+      Item := List.ItemIndex(I);
+      if not VarIsNull(Item.ExecutablePath) then
+        if Pos(Root, Lowercase(Item.ExecutablePath)) = 1 then
+          Item.Terminate();
+    end;
+  except
+    Log('Could not stop the app: ' + GetExceptionMessage);
   end;
-  if Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -Dir "' +
-      ExpandConstant('{app}\CharTracker') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-    Log(Format('stop.ps1 exit code: %d', [Code]))
-  else
-    Log('PowerShell could not be started: ' + SysErrorMessage(Code));
+end;
+
+// versions up to 1.2.2 started the app from a scheduled task
+procedure RemoveOldTask;
+begin
+  Quiet(ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN CharTracker');
 end;
 
 // False: the app is still running after 5 seconds
@@ -157,14 +171,19 @@ begin
       '(or close the run.bat window), then run the setup again.';
 end;
 
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssPostInstall then
+    RemoveOldTask;
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Data: String;
 begin
   if Step = usUninstall then
   begin
-    Quiet(ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN CharTracker');
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'CharTracker');
+    RemoveOldTask;
     StopApp;
   end;
   if Step = usPostUninstall then

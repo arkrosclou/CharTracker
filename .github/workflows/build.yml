@@ -30,6 +30,46 @@ jobs:
         shell: cmd
         run: call installer\build.bat
 
+      - name: Test upgrade from the last release and uninstall
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Run($exe, $arguments) {
+            # not Start-Process -Wait: it would also wait for the app that the setup starts
+            $p = Start-Process $exe -ArgumentList $arguments -PassThru
+            if (-not $p.WaitForExit(180000)) { throw "$exe hangs" }
+            if ($p.ExitCode -ne 0) { throw "$exe failed with code $($p.ExitCode)" }
+          }
+          function Wait-Ping {
+            foreach ($i in 1..30) {
+              try { if ((Invoke-WebRequest http://127.0.0.1:8765/ping -UseBasicParsing).Content -match 'CharTracker') { return } } catch {}
+              Start-Sleep 1
+            }
+            throw 'The app does not answer'
+          }
+          $wow = "$env:RUNNER_TEMP\wow"
+          New-Item -ItemType Directory "$wow\Data", "$wow\Interface\AddOns" | Out-Null
+          $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$wow"
+
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern 'CharTracker-Setup-*.exe' --dir "$env:RUNNER_TEMP\old"
+          Run (Get-Item "$env:RUNNER_TEMP\old\*.exe").FullName $silent
+          Wait-Ping
+
+          $new = (Get-Item release\CharTracker-Setup-*.exe).FullName
+          foreach ($pass in 'upgrade', 'reinstall') {
+            Run $new ($silent + "/LOG=$env:RUNNER_TEMP\$pass.log")
+            Wait-Ping
+            if (Test-Path "$wow\CharTracker\CharTracker.exe") { throw 'Old exe is still there' }
+            $running = Get-Process pythonw | Where-Object Path -like "$wow\*"
+            if (@($running).Count -ne 1) { throw "Expected one running app after $pass" }
+          }
+
+          Run "$wow\CharTracker\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          foreach ($i in 1..30) { if (Test-Path "$wow\CharTracker") { Start-Sleep 1 } }
+          if (Test-Path "$wow\CharTracker") { throw 'Uninstall left files behind' }
+
       - uses: actions/upload-artifact@v7
         with:
           name: CharTracker
