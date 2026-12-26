@@ -4,6 +4,8 @@ All your World of Warcraft 3.3.5a characters, from every account, on one local w
 
 CharTracker is a small in-game addon plus a Windows background app. The addon saves character data, the app merges it across accounts and serves a dashboard at http://localhost:8765 that reloads when new data arrives. No server, no registration.
 
+![CharTracker dashboard](docs/screenshot.png)
+
 ## Features
 
 - Gold, emblems, Champion's Seals and other currencies, with totals; add your own currency or item rows
