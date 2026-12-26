@@ -67,10 +67,19 @@ begin
 end;
 
 procedure StopApp;
+var
+  Code, Attempt: Integer;
 begin
   Quiet(ExpandConstant('{sys}\schtasks.exe'), '/End /TN CharTracker');
-  Quiet(ExpandConstant('{sys}\taskkill.exe'), '/F /IM CharTracker.exe');
-  Sleep(500);
+  { repeat until taskkill finds no process (exit code 128) }
+  for Attempt := 1 to 20 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM CharTracker.exe', '', SW_HIDE,
+        ewWaitUntilTerminated, Code) or (Code = 128) then break;
+    Sleep(500);
+  end;
+  { Windows and antivirus need a moment to release the files }
+  Sleep(1500);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
