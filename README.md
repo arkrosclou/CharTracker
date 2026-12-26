@@ -10,8 +10,8 @@ CharTracker is a small in-game addon plus a Windows background app. The addon sa
 
 - Gold, emblems, Champion's Seals and other currencies, with totals; add your own currency or item rows
 - Professions and skill levels
-- Daily random heroic and weekly raid quest status
-- Raid lockouts
+- Daily random heroic and weekly raid quest status, with a countdown to the next reset
+- Raid lockouts; the section collapses to eight rows
 - Bags and bank contents with item tooltips (open the bank once per character to record it)
 - Both talent specs, with one-click links to the [wowsims](https://wowsims.github.io/wotlk/) simulator
 - Drag columns and sections to reorder them, right-click a quest or raid cell to mark it

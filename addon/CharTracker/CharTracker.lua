@@ -61,6 +61,8 @@ local function saveCurrency()
       end
     end
   end
+  -- arena points are recorded even when the currency list has no row for them
+  t[43307] = GetArenaCurrency() or 0
   c.currency, c.currencyNames = t, names
 end
 

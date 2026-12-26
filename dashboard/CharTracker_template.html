@@ -14,6 +14,10 @@ body{margin:0;padding:12px;background:#0f1013;color:#d8dade;font:13px "Segoe UI"
 #app thead th[draggable=true]{cursor:grab}
 #app tr.bar td{text-align:left;padding:4px 10px}
 #app tr.bar .tools{margin:0;min-height:26px}
+#app tr.more td{height:22px;padding:0 10px}
+#app tr.more button{border:0;background:none;color:#777d88;font-size:11px;padding:0}
+#app tr.more button:hover{color:#d8dade}
+.timer{color:#777d88;font-size:11px}
 .over{outline:2px dashed #6aa0ff;outline-offset:-3px}
 #app a{color:inherit;text-decoration:none}
 #app tbody tr:not(.gap,.bar):hover td:not(.handle){background:#2b303a}
@@ -112,7 +116,9 @@ const guide = name => `https://www.wowhead.com/wotlk/guide/professions/${name.to
 const CLASS = {DEATHKNIGHT:'#C41F3B', DRUID:'#FF7D0A', HUNTER:'#ABD473', MAGE:'#69CCF0', PALADIN:'#F58CBA',
   PRIEST:'#FFFFFF', ROGUE:'#FFF569', SHAMAN:'#0070DE', WARLOCK:'#9482C9', WARRIOR:'#C79C6E'};
 const QUALITY = ['#9d9d9d', '#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000', '#e6cc80', '#e6cc80'];
-const KNOWN = {'49426': 'Emblem of Frost', '47241': 'Emblem of Triumph', '44990': "Champion's Seal"};
+const KNOWN = {'49426': 'Emblem of Frost', '47241': 'Emblem of Triumph', '44990': "Champion's Seal",
+  '43307': 'Arena Points'};
+const ARENA = '43307';
 
 // always shown
 const MAIN_RAIDS = ['Ruby Sanctum', 'Icecrown Citadel', 'Trial of the Crusader'];
@@ -273,6 +279,11 @@ function rowIcon(id) {
   return chars.map(c => (c.icons || {})[id]).find(Boolean) ||
     (allItems().find(i => String(i.id) === id && i.icon) || {}).icon;
 }
+function wowheadIcon(img, id) {
+  fetch(`https://nether.wowhead.com/tooltip/item/${id}?dataEnv=8&locale=0`)
+    .then(r => r.json()).then(d => { if (d.icon) img.src = `https://wow.zamimg.com/images/wow/icons/medium/${d.icon}.jpg`; })
+    .catch(() => {});
+}
 function valueCell(td, id, iconName, n) {
   const a = id ? itemLink(td, id) : el('span', td);
   a.className = 'pair';
@@ -281,7 +292,14 @@ function valueCell(td, id, iconName, n) {
   if (!n || n === '—') td.className = 'zero';
 }
 
-let adding = false, placeAdd;
+let adding = false;
+let placers = [];   // position the boxes beside the table, once the layout is final
+function placeBeside(t, tr, box) {
+  const r = tr.getBoundingClientRect();
+  box.style.left = t.getBoundingClientRect().right + scrollX + 8 + 'px';
+  box.style.top = r.top + scrollY + 'px';
+  box.style.height = r.height + 'px';
+}
 function currencySection(t) {
   const body = section(t);
   const trs = {};
@@ -324,24 +342,20 @@ function currencySection(t) {
       'Primordial Saronite to buy: ' + chars.map(c => c.name + ' ' + Math.floor(frost(c) / SARONITE_PRICE)).join(', ')),
     total(trs['47241'], null, rowIcon('47241'), sum(c => (c.currency || {})['47241'] || 0), 'Emblem of Triumph on all characters')];
   // nobody carries Saronite, so ask Wowhead for its icon name
-  if (!rowIcon(SARONITE)) fetch(`https://nether.wowhead.com/tooltip/item/${SARONITE}?dataEnv=8&locale=0`)
-    .then(r => r.json()).then(d => { if (d.icon) totals[1].img.src = `https://wow.zamimg.com/images/wow/icons/medium/${d.icon}.jpg`; })
-    .catch(() => {});
+  if (!rowIcon(SARONITE)) wowheadIcon(totals[1].img, SARONITE);
+  for (const id of rows) if (!rowIcon(id)) trs[id].querySelectorAll('img').forEach(img => wowheadIcon(img, id));
 
   // the + button sits outside the table, level with the last row of this section
   adding = false; busy();
   const plus = el('button', app, '+', 'add');
-  placeAdd = () => {
+  placers.push(() => {
     const x = body.parentNode.getBoundingClientRect().right + scrollX + 8;
-    for (const {tr, box} of totals) {
-      const r = tr.getBoundingClientRect();
-      box.style.left = x + 'px'; box.style.top = r.top + scrollY + 'px'; box.style.height = r.height + 'px';
-    }
+    for (const {tr, box} of totals) placeBeside(t, tr, box);
     const last = body.rows[body.rows.length - 1], r = last.getBoundingClientRect();
     const beside = totals.find(t => t.tr === last);   // do not cover a total
     plus.style.left = (beside ? beside.box.getBoundingClientRect().right + scrollX + 8 : x) + 'px';
     plus.style.top = r.top + scrollY + (r.height - 28) / 2 + 'px';
-  };
+  });
   plus.title = 'Add a currency or item row';
   const form = el('form', app, undefined, 'tools addform');
   form.style.display = 'none';
@@ -353,11 +367,13 @@ function currencySection(t) {
   };
   // a native select cannot show icons everywhere, so this is a list of buttons
   const list = el('div', form, undefined, 'list');
-  for (const id of currencyIds.filter(id => !rows.includes(id))) {
+  const options = [...new Set([...currencyIds, ARENA])].sort((a, b) => a - b);
+  for (const id of options.filter(id => !rows.includes(id))) {
     const option = el('button', list);
     option.type = 'button';
     icon(option, rowIcon(id));
     option.append(currencyName(id) || 'Currency ' + id);
+    if (!rowIcon(id)) wowheadIcon(option.querySelector('img'), id);
     option.onclick = () => add(id);
   }
   const manual = el('div', form, undefined, 'tools');
@@ -388,9 +404,40 @@ function weekStart() {
   const reset = raid ? raid.reset : load('weekReset', 6 * 86400 + 3 * 3600);   // fallback: Wednesday 03:00 UTC
   return reset - Math.ceil((reset - now) / week) * week;
 }
+// daily reset moment, taken from the latest record and rolled forward day by day
+function nextDaily() {
+  const known = Math.max(0, ...chars.map(c => (c.daily && c.daily.reset) || 0));
+  if (known) save('dayReset', known);
+  const reset = known || load('dayReset', 0);
+  return reset ? () => reset - (Math.ceil((reset - Date.now() / 1000) / 86400) - 1) * 86400 : null;
+}
+// "2d 5h", "5h", and "0:45" in the last hour
+function left(seconds) {
+  const minutes = Math.max(0, Math.ceil(seconds / 60));
+  if (minutes < 60) return '0:' + String(minutes).padStart(2, '0');
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? hours + 'h' : Math.floor(hours / 24) + 'd ' + hours % 24 + 'h';
+}
+let countdowns = [];
+function countdown(t, tr, next, title) {
+  const box = el('div', app, undefined, 'total timer');
+  countdowns.push({box, next, title, at: next()});
+  placers.push(() => placeBeside(t, tr, box));
+}
+function tick() {
+  for (const c of countdowns) {
+    const at = c.next();
+    // a reset has passed: reload, so that the old checkmarks disappear
+    if (at > c.at + 60 && !window.ctBusy) location.reload();
+    c.box.textContent = left(at - Date.now() / 1000);
+    c.box.title = c.title + ' ' + date(at);
+  }
+}
+setInterval(tick, 10000);
+
 function questsSection(t) {
   const body = section(t);
-  row(body, td => { icon(td, 'inv_misc_frostemblem_01'); td.append('Daily random heroic'); td.title = '2 × Emblem of Frost'; },
+  const daily = row(body, td => { icon(td, 'inv_misc_frostemblem_01'); td.append('Daily random heroic'); td.title = '2 × Emblem of Frost'; },
     (td, c) => {
       markable(td, keyOf(c) + '|daily');
       if (!c.daily || c.daily.reset <= now) return;
@@ -399,7 +446,9 @@ function questsSection(t) {
       td.title = 'Resets ' + date(c.daily.reset);
     });
   const start = weekStart();
-  row(body, td => { icon(td, 'inv_misc_note_01'); td.append('Weekly raid quest'); },
+  const day = nextDaily();
+  if (day) countdown(t, daily, day, 'Daily reset:');
+  const weekly = row(body, td => { icon(td, 'inv_misc_note_01'); td.append('Weekly raid quest'); },
     (td, c) => {
       markable(td, keyOf(c) + '|weekly');
       const q = c.weekly;
@@ -411,6 +460,9 @@ function questsSection(t) {
       el('span', td, '✓', 'check' + cls);
       td.title = q.title + ': ' + label;
     });
+  // weekStart() is computed from the load time, so add weeks until it is ahead
+  const week = 7 * 86400;
+  countdown(t, weekly, () => start + week * Math.max(1, Math.ceil((Date.now() / 1000 - start) / week)), 'Weekly reset:');
   return body;
 }
 
@@ -448,12 +500,18 @@ function splitCell(td, c, name, size) {
     el('span', half, '✓', 'check');
   }
 }
+const RAID_ROWS = 8;   // visible while the section is collapsed
 function raidsSection(t) {
-  const groups = raidGroups();
+  const groups = raidGroups().filter(g => g.length);
   const body = section(t);
-  groups.filter(g => g.length).forEach((group, i) => {
-    if (i) gap(body);
-    for (const [name, size] of group) {
+  const total = groups.reduce((n, g) => n + g.length, 0);
+  const open = load('raidsOpen', false);
+  let room = open ? total : RAID_ROWS;
+  groups.forEach((group, i) => {
+    const visible = group.slice(0, Math.max(0, room));
+    room -= visible.length;
+    if (i && visible.length) gap(body);
+    for (const [name, size] of visible) {
       const tr = row(body,
       td => { icon(td, RAID_ICONS[name]); td.append(name); el('span', td, size, 'size'); },
       (td, c) => {
@@ -469,6 +527,11 @@ function raidsSection(t) {
       if (size === 25) tr.classList.add('r25');
     }
   });
+  if (total <= RAID_ROWS) return;
+  const td = el('td', el('tr', body, undefined, 'bar more'));
+  td.colSpan = chars.length + 1;
+  const button = el('button', td, open ? '▴ show less' : `▾ ${total - RAID_ROWS} more`);
+  button.onclick = () => { save('raidsOpen', !open); render(); };
 }
 
 // ---- bags and bank popup ----
@@ -622,6 +685,8 @@ function talentsSection(t) {
 const BUILD = {talents: talentsSection, professions: professionsSection, currency: currencySection, quests: questsSection, raids: raidsSection, inventory: inventorySection};
 function render() {
   hide();
+  placers = [];
+  countdowns = [];
   app.textContent = '';
   if (!chars.length) return el('p', app, 'No characters yet. Log in and out once with the addon enabled.');
   const t = table(app);
@@ -629,7 +694,8 @@ function render() {
     BUILD[id](t);
     handle(t.tBodies[t.tBodies.length - 1], id);
   }
-  placeAdd();   // after all sections, when the layout is final
+  tick();
+  placers.forEach(place => place());
 }
 render();
 </script>
