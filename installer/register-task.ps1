@@ -1,10 +1,14 @@
 # Starts CharTracker at logon of the current user, no administrator rights needed.
-param([Parameter(Mandatory)][string]$Exe)
+param(
+    [Parameter(Mandatory)][string]$Python,     # full path of pythonw.exe
+    [Parameter(Mandatory)][string]$Script      # full path of main.py
+)
 
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$arguments = "`"$Script`""
 try {
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $action = New-ScheduledTaskAction -Execute $Exe -WorkingDirectory (Split-Path $Exe)
+    $action = New-ScheduledTaskAction -Execute $Python -Argument $arguments -WorkingDirectory (Split-Path $Script)
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     # the default time limit would kill the app after 3 days
@@ -17,6 +21,6 @@ try {
     Start-ScheduledTask -TaskName 'CharTracker'
 } catch {
     # some systems forbid creating tasks: use the registry autostart instead
-    Set-ItemProperty $run -Name CharTracker -Value "`"$Exe`""
-    Start-Process $Exe
+    Set-ItemProperty $run -Name CharTracker -Value "`"$Python`" $arguments"
+    Start-Process $Python -ArgumentList $arguments
 }

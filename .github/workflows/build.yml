@@ -12,14 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      PY_PYTHON: '3.13'          # makes the "py" launcher use the version below
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
 
       - name: Install Inno Setup if the runner has none
         shell: pwsh
