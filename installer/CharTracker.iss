@@ -93,7 +93,7 @@ end;
 procedure KillApp;
 var
   Service, List, Item: Variant;
-  Root: String;
+  Root, Path: String;
   I: Integer;
 begin
   Root := Lowercase(ExpandConstant('{app}\CharTracker\'));
@@ -105,8 +105,11 @@ begin
     begin
       Item := List.ItemIndex(I);
       if not VarIsNull(Item.ExecutablePath) then
-        if Pos(Root, Lowercase(Item.ExecutablePath)) = 1 then
+      begin
+        Path := Item.ExecutablePath;    // Lowercase does not accept a Variant
+        if Pos(Root, Lowercase(Path)) = 1 then
           Item.Terminate();
+      end;
     end;
   except
     Log('Could not stop the app: ' + GetExceptionMessage);
