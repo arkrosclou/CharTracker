@@ -31,8 +31,8 @@ SelectDirLabel3=Select your World of Warcraft 3.3.5 folder (the one with Wow.exe
 Name: addon; Description: "Install or update the CharTracker addon (close the game first)"
 
 [InstallDelete]
-; libraries of the previous build
-Type: filesandordirs; Name: "{app}\CharTracker\_internal"
+; libraries of previous builds; whatever is still locked goes away with a later update
+Type: filesandordirs; Name: "{app}\CharTracker\_internal*"
 
 [Files]
 Source: "..\build\dist\CharTracker\*"; DestDir: "{app}\CharTracker"; Flags: recursesubdirs ignoreversion

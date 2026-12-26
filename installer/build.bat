@@ -15,7 +15,8 @@ if not defined ISCC (echo Inno Setup 6 or 7 not found: https://jrsoftware.org/is
 
 py -m pip install --upgrade pyinstaller || goto :fail
 if exist build rmdir /s /q build
-py -m PyInstaller --noconfirm --onedir --noconsole --name CharTracker ^
+rem a new library folder in every build: an update never has to overwrite a file that is still locked
+py -m PyInstaller --noconfirm --onedir --noconsole --name CharTracker --contents-directory "_internal-%APP_VERSION%-%RANDOM%" ^
   --paths src --add-data "%CD%\dashboard\CharTracker_template.html;dashboard" ^
   --distpath build\dist --workpath build\work --specpath build src\main.py || goto :fail
 "%ISCC%" /DAppVersion=%APP_VERSION% installer\CharTracker.iss || goto :fail
