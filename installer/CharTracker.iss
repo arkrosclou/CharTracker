@@ -18,6 +18,8 @@ UninstallDisplayIcon={app}\CharTracker\CharTracker.exe
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 CloseApplications=no
+; only one copy of the setup at a time
+SetupMutex=CharTrackerSetupRunning
 OutputDir=..\release
 OutputBaseFilename=CharTracker-Setup-{#AppVersion}
 Compression=lzma2
@@ -66,20 +68,41 @@ begin
   Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-procedure StopApp;
-var
-  Code, Attempt: Integer;
+// The app holds this mutex while it runs, so there is nothing to guess or to wait for.
+function AppRunning: Boolean;
 begin
-  Quiet(ExpandConstant('{sys}\schtasks.exe'), '/End /TN CharTracker');
-  { repeat until taskkill finds no process (exit code 128) }
-  for Attempt := 1 to 20 do
+  Result := CheckForMutexes('Local\CharTrackerDesktop');
+end;
+
+procedure KillApp;
+var
+  Code: Integer;
+begin
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM CharTracker.exe', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Log(Format('taskkill exit code: %d', [Code]))
+  else
+    Log('taskkill could not be started: ' + SysErrorMessage(Code));
+end;
+
+// False: the app is still running after 5 seconds
+function StopApp: Boolean;
+var
+  Attempt: Integer;
+begin
+  if AppRunning then
   begin
-    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM CharTracker.exe', '', SW_HIDE,
-        ewWaitUntilTerminated, Code) or (Code = 128) then break;
-    Sleep(500);
+    Log('CharTracker is running, stopping it');
+    Quiet(ExpandConstant('{sys}\schtasks.exe'), '/End /TN CharTracker');
   end;
-  { Windows and antivirus need a moment to release the files }
-  Sleep(1500);
+  KillApp;
+  for Attempt := 1 to 50 do
+  begin
+    if not AppRunning then break;
+    Sleep(100);
+    if Attempt mod 10 = 0 then KillApp;
+  end;
+  Result := not AppRunning;
+  if not Result then Log('CharTracker is still running');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -107,8 +130,10 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  StopApp;
   Result := '';
+  if not StopApp then
+    Result := 'CharTracker is still running and could not be closed. End CharTracker.exe in Task Manager ' +
+      '(or close the run.bat window), then run the setup again.';
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
