@@ -54,6 +54,15 @@ body{margin:0;padding:12px;background:#0f1013;color:#d8dade;font:13px "Segoe UI"
 .sims a{display:flex;align-items:center;justify-content:center;flex:0 0 24px;height:24px}
 .sims .icon{margin:0}
 .dummy{display:block;width:20px;height:20px;fill:none;stroke:#f2c94c;stroke-width:1.6;stroke-linecap:round}
+#app td.opened{box-shadow:inset 0 0 0 1px #5b6478;color:#fff}
+#app td.opened.pinned{background:#2b4570!important;box-shadow:inset 0 0 0 2px #6aa0ff}
+#app td.skip{box-shadow:inset 0 0 0 1px #454d5e}
+.gear{flex:0 0 24px;height:24px;padding:0;border:0;background:none;color:#8fb4ff}
+.gear svg{display:block;margin:auto;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.gear:hover{color:#fff}
+.items{display:flex;flex-direction:column;gap:4px;margin-top:8px;min-width:240px}
+.items a{display:flex;align-items:center;white-space:nowrap;text-decoration:none}
+.items a:hover{text-decoration:underline!important}
 .pair{display:grid;grid-template-columns:24px 16px 24px;justify-content:center;align-items:center}
 .pair .icon{grid-column:1;justify-self:center;margin:0}
 .pair .value{grid-column:3;min-width:0}
@@ -102,6 +111,7 @@ const DEFAULT_ROWS = ['49426', '47241'];   // Frost and Triumph cannot be remove
 const SARONITE = '49908', SARONITE_PRICE = 23;   // Primordial Saronite, in Emblems of Frost
 let rows = [...DEFAULT_ROWS, ...load('currencies', []).filter(id => !DEFAULT_ROWS.includes(id))];   // ids of currency or item rows
 const marks = load('marks', {});
+const skip = load('noSaronite', {});   // characters left out of the Saronite total
 const perRow = {bags: 8, bank: 14, ...load('cols', {})};
 
 // professions are shown in this order: the first goes to row 1, the second to row 2
@@ -322,6 +332,16 @@ function currencySection(t) {
         td.title = c.bank ? 'Bags + bank' : 'Bags only, bank has not been scanned';
       }
       valueCell(td, id, iconName, n);
+      if (id !== '49426') return;
+      // a left click leaves this character out of the Saronite total
+      td.style.cursor = 'pointer';
+      if (skip[keyOf(c)]) td.classList.add('skip');
+      td.onclick = e => {
+        e.preventDefault();   // the cell is a Wowhead link, only the tooltip is wanted here
+        if (skip[keyOf(c)]) delete skip[keyOf(c)]; else skip[keyOf(c)] = 1;
+        save('noSaronite', skip);
+        render();
+      };
     });
   }
 
@@ -336,10 +356,13 @@ function currencySection(t) {
     el('span', a, n.toLocaleString('en-US'));
     return {tr, box, img};
   };
+  const saronite = c => Math.floor(frost(c) / SARONITE_PRICE);
+  const spenders = chars.filter(c => !skip[keyOf(c)]);
   const totals = [
     total(trs.gold, null, 'inv_misc_coin_01', sum(c => c.gold || 0), 'Gold on all characters'),
-    total(trs['49426'], SARONITE, rowIcon(SARONITE), sum(c => Math.floor(frost(c) / SARONITE_PRICE)),
-      'Primordial Saronite to buy: ' + chars.map(c => c.name + ' ' + Math.floor(frost(c) / SARONITE_PRICE)).join(', ')),
+    total(trs['49426'], SARONITE, rowIcon(SARONITE), spenders.reduce((n, c) => n + saronite(c), 0),
+      spenders.length ? 'Primordial Saronite to buy: ' + spenders.map(c => c.name + ' ' + saronite(c)).join(', ')
+        : 'Primordial Saronite to buy: every character is left out, click a Frost cell to count it'),
     total(trs['47241'], null, rowIcon('47241'), sum(c => (c.currency || {})['47241'] || 0), 'Emblem of Triumph on all characters')];
   // nobody carries Saronite, so ask Wowhead for its icon name
   if (!rowIcon(SARONITE)) wowheadIcon(totals[1].img, SARONITE);
@@ -535,9 +558,16 @@ function raidsSection(t) {
 }
 
 // ---- bags and bank popup ----
-let timer, shown = null, pinned = false;
+let timer, shown = null, pinned = false, pinnedBy = null;
 function busy() { window.ctBusy = pinned || adding; }   // no auto reload while working
-function hide() { clearTimeout(timer); pop.style.display = 'none'; shown = null; pinned = false; busy(); }
+// outlines the cell whose popup is open, a pinned one is filled
+function opened(cell) {
+  for (const td of app.querySelectorAll('td.opened')) td.classList.remove('opened', 'pinned');
+  if (!cell) return;
+  cell.classList.add('opened');
+  cell.classList.toggle('pinned', pinned);
+}
+function hide() { opened(); clearTimeout(timer); pop.style.display = 'none'; shown = null; pinned = false; busy(); }
 const hideSoon = () => { clearTimeout(timer); if (!pinned) timer = setTimeout(hide, 400); };
 pop.onmouseenter = () => clearTimeout(timer);
 pop.onmouseleave = hideSoon;
@@ -567,8 +597,13 @@ function show(cell, c, key, label) {
       if (item.count > 1) el('b', slot, item.count);
     }
   }
+  place(cell);
+}
+
+function place(cell) {
+  opened(cell);
   pop.style.display = 'block';
-  // vertically above the inventory section, if it fits; horizontally the right edge follows the cell, so it grows left
+  // vertically above the section, if it fits; horizontally the right edge follows the cell, so it grows left
   const t = cell.closest('tbody').getBoundingClientRect(), r = cell.getBoundingClientRect();
   const above = t.top - pop.offsetHeight;
   const x = r.right - pop.offsetWidth;   // clamped to the window below
@@ -578,20 +613,74 @@ function show(cell, c, key, label) {
   pop.style.top = y + 'px';
 }
 
+// a cell straight between the popup and its own cell is crossed on the way to the popup
+function onTheWay(target) {
+  if (!shown) return false;
+  const from = shown[0].getBoundingClientRect(), to = pop.getBoundingClientRect();
+  const r = target.closest('td').getBoundingClientRect();
+  if (Math.abs(r.left - from.left) > 1) return false;
+  return to.bottom <= from.top ? r.bottom <= from.top + 1 : to.top >= from.bottom && r.top >= from.bottom - 1;
+}
+// hover opens the popup at once, click keeps it open, a second click lets it go
+function opens(target, open) {
+  target.onmouseenter = () => {
+    clearTimeout(timer);
+    if (pinned) return;
+    if (onTheWay(target)) timer = setTimeout(open, 200); else open();
+  };
+  target.onmouseleave = hideSoon;
+  target.onclick = e => {
+    e.stopPropagation();
+    if (pinned && pinnedBy === target) pinned = false;   // back to the hover state
+    else { open(); pinned = true; pinnedBy = target; }
+    clearTimeout(timer);
+    opened(shown[0]);
+    busy();
+  };
+}
+
+// the addon saves only item ids for gear sets, so names and icons come from Wowhead
+const itemInfos = new Map();
+function itemInfo(id) {
+  if (!itemInfos.has(id)) itemInfos.set(id, fetch(`https://nether.wowhead.com/tooltip/item/${id}?dataEnv=8&locale=0`)
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .catch(() => { itemInfos.delete(id); return null; }));   // try again next time
+  return itemInfos.get(id);
+}
+function showSet(cell, c, spec) {
+  clearTimeout(timer);
+  const current = shown = [cell, c, spec];
+  pop.textContent = '';
+  const items = Object.values(spec.items || {}).filter(i => i && i.id);
+  el('div', pop, items.length ? `${c.name}: ${spec.name}, ${items.length} items` : `No items in the ${spec.name} set of ${c.name}`);
+  const list = el('div', pop, undefined, 'items');
+  const loading = items.map(item => {
+    const gems = Object.values(item.gems || {});
+    const tip = `item=${item.id}&domain=wotlk` + (item.enchant ? '&ench=' + item.enchant : '') +
+      (gems.length ? '&gems=' + gems.join(':') : '');
+    const a = link(list, 'https://www.wowhead.com/wotlk/item=' + item.id, tip);
+    const img = icon(a);
+    const name = el('span', a, 'Item ' + item.id);
+    return itemInfo(item.id).then(d => {
+      if (!d || !d.name) return;
+      name.textContent = d.name;
+      a.style.color = QUALITY[d.quality] || '';
+      if (d.icon) img.src = `https://wow.zamimg.com/images/wow/icons/medium/${d.icon}.jpg`;
+    });
+  });
+  place(cell);
+  // the names change the width, so place it again unless something else is open by now
+  Promise.all(loading).then(() => { if (shown === current) place(cell); });
+}
+
 function inventorySection(t) {
   const body = section(t);
   for (const [key, label, img] of [['bags', 'Bags', 'inv_misc_bag_08'], ['bank', 'Bank', 'inv_misc_bag_10_blue']])
     row(body, td => { icon(td, img); td.append(label); }, (td, c) => {
       const data = c[key];
-      td.className = data ? 'open' : 'zero';
-      td.textContent = data ? itemsOf(data).length + '/' + data.size : '—';
-      // a short delay, so crossing other cells on the way to the popup does not switch it
-      td.onmouseenter = () => {
-        clearTimeout(timer);
-        if (!pinned) timer = setTimeout(() => show(td, c, key, label), shown ? 300 : 80);
-      };
-      td.onmouseleave = hideSoon;
-      td.onclick = e => { e.stopPropagation(); show(td, c, key, label); pinned = true; busy(); };
+      valueCell(td, null, img, data ? itemsOf(data).length + '/' + data.size : '—');
+      if (data) td.className = 'open';
+      opens(td, () => show(td, c, key, label));
     });
 }
 
@@ -657,6 +746,7 @@ async function simLink(c, spec, mode) {
   return `https://wowsims.github.io/wotlk/${page}/?i=gtrcmxeu#` + btoa(String.fromCharCode(...zipped));
 }
 
+const GEAR = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3L2 6l2 4 2-1v8h8V9l2 1 2-4-5-3c-1 2-5 2-6 0z"/></svg>';
 const DUMMY = '<svg class="dummy" viewBox="0 0 20 20" aria-label="Dummy"><circle cx="10" cy="4" r="3"/>' +
   '<path d="M2 8h16M10 7v10M6 18h8M7 8l1 6h4l1-6"/></svg>';
 function talentsSection(t) {
@@ -665,7 +755,7 @@ function talentsSection(t) {
     const spec = (c.specs || {})[n];
     if (!spec) { td.textContent = '—'; td.className = 'zero'; return; }
     if (!c.race) { td.textContent = 'relog'; td.className = 'zero'; return; }
-    // spec icon: raid, dummy icon: training dummy
+    // armor icon: items of the set, spec icon: raid, dummy icon: training dummy
     const box = el('div', td, undefined, 'sims');
     const make = (mode, title) => {
       const a = link(box, '');
@@ -674,6 +764,11 @@ function talentsSection(t) {
         .catch(e => { a.title = e.message; });
       return a;
     };
+    const gear = el('button', box, undefined, 'gear');
+    gear.innerHTML = GEAR;
+    gear.setAttribute('aria-label', spec.name + ' items');
+    opens(gear, () => showSet(td, c, spec));
+    box.prepend(gear);
     const raid = make(1, spec.name + ' raid: level 83, 5 min, raid buffs');
     icon(raid, spec.icon);
     const dummy = make(2, spec.name + ' dummy: level 80, 2 min, no raid buffs or consumables');
