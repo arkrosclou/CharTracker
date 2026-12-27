@@ -568,11 +568,10 @@ function show(cell, c, key, label) {
     }
   }
   pop.style.display = 'block';
-  // above the inventory section (popup bottom right = section top right), if it fits, so it grows up and left
+  // vertically above the inventory section, if it fits; horizontally the right edge follows the cell, so it grows left
   const t = cell.closest('tbody').getBoundingClientRect(), r = cell.getBoundingClientRect();
   const above = t.top - pop.offsetHeight;
-  const right = above >= 0 ? Math.min(t.right, document.documentElement.clientWidth - 8) : r.right;
-  const x = right - pop.offsetWidth;
+  const x = r.right - pop.offsetWidth;   // clamped to the window below
   const below = r.bottom + 4;
   const y = above >= 0 ? above : below + pop.offsetHeight < innerHeight ? below : Math.max(8, r.top - pop.offsetHeight - 4);
   pop.style.left = Math.max(8, Math.min(x, document.documentElement.clientWidth - pop.offsetWidth - 8)) + 'px';
