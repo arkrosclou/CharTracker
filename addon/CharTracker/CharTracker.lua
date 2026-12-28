@@ -143,10 +143,13 @@ local function saveRaids()
   c.raids = t
 end
 
+local SOUL_BAG = 4   -- bag family of warlock bags that hold only Soul Shards
+
 local function scan(bags)
   local result, index = { items = {}, updated = time() }, 0
   for _, bag in ipairs(bags) do
-    for slot = 1, GetContainerNumSlots(bag) do
+    local _, family = GetContainerNumFreeSlots(bag)
+    for slot = 1, family == SOUL_BAG and 0 or GetContainerNumSlots(bag) do
       index = index + 1
       local link = GetContainerItemLink(bag, slot)
       if link then

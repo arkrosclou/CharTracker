@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Title: CharTracker
 ## Notes: Collects character data for the CharTracker dashboard
-## Version: 1.0.1
+## Version: 1.0.2
 ## SavedVariables: CharTrackerDB
 
 Data.lua
