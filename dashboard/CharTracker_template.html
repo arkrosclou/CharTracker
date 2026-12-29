@@ -66,8 +66,9 @@ body{margin:0;padding:12px;background:#0f1013;color:#d8dade;font:13px "Segoe UI"
 .items a{text-decoration:none}
 .items a:hover{text-decoration:underline}
 .items .icon{margin-right:6px}
-.items .gem{width:16px;height:16px;border-radius:3px;margin:0 3px 0 0}
-.items .ench,.items .ench a{color:#8d939e;font-size:12px}
+.items .stat{font-size:12px}
+.items .stat a+a:before{content:"|";display:inline-block;margin:0 7px;color:#4a505c}
+.items .ench,.items .ench a{color:#7fd67f}
 .pair{display:grid;grid-template-columns:24px 16px 24px;justify-content:center;align-items:center}
 .pair .icon{grid-column:1;justify-self:center;margin:0}
 .pair .value{grid-column:3;min-width:0}
@@ -608,14 +609,17 @@ function show(cell, c, key, label) {
 function place(cell) {
   opened(cell);
   pop.style.display = 'block';
-  // vertically above the section, if it fits; horizontally the right edge follows the cell, so it grows left
+  pop.style.maxHeight = '';
+  // vertically above or below the whole section, never over its rows; scrolls if neither side is tall enough
+  // horizontally the right edge follows the cell, so it grows left
   const t = cell.closest('tbody').getBoundingClientRect(), r = cell.getBoundingClientRect();
-  const above = t.top - pop.offsetHeight;
+  const above = t.top - 8, below = innerHeight - t.bottom - 12, h = pop.offsetHeight;
+  const up = h <= above || (h > below && above >= below);
+  const room = Math.max(120, up ? above : below);
+  if (h > room) pop.style.maxHeight = room + 'px';
   const x = r.right - pop.offsetWidth;   // clamped to the window below
-  const below = r.bottom + 4;
-  const y = above >= 0 ? above : below + pop.offsetHeight < innerHeight ? below : Math.max(8, r.top - pop.offsetHeight - 4);
   pop.style.left = Math.max(8, Math.min(x, document.documentElement.clientWidth - pop.offsetWidth - 8)) + 'px';
-  pop.style.top = y + 'px';
+  pop.style.top = (up ? Math.max(8, t.top - pop.offsetHeight) : t.bottom + 4) + 'px';
 }
 
 // a cell straight between the popup and its own cell is crossed on the way to the popup
@@ -652,6 +656,26 @@ function itemInfo(id) {
     .catch(() => { itemInfos.delete(id); return null; }));   // try again next time
   return itemInfos.get(id);
 }
+// wowsims stat numbers; spell and melee versions of a rating share a label
+const STAT_NAMES = {0: 'str', 1: 'agi', 2: 'sta', 3: 'int', 4: 'spi', 5: 'sp', 6: 'mp5', 7: 'hit', 8: 'crit', 9: 'haste',
+  10: 'spell pen', 11: 'AP', 12: 'hit', 13: 'crit', 14: 'haste', 15: 'arp', 16: 'exp', 17: 'mana', 20: 'armor', 21: 'AP',
+  22: 'def', 23: 'block', 24: 'block value', 25: 'dodge', 26: 'parry', 27: 'resil', 28: 'hp', 29: 'arcane res',
+  30: 'fire res', 31: 'frost res', 32: 'nature res', 33: 'shadow res', 34: 'armor'};
+// second effects of meta gems, which the database does not list as stats
+const META_EXTRA = {41285: '+3% crit dmg', 41398: '+3% crit dmg', 41380: '+2% armor', 41333: '+2% int',
+  41376: '+3% crit heal', 41377: '-2% spell dmg taken', 41389: '+2% mana', 41396: '+5% block value'};
+const GEM_COLORS = {1: '#c9cdd6', 2: '#ff6b6b', 3: '#5b9bff', 4: '#f2c94c', 5: '#5fd38d', 6: '#ff9f43', 7: '#c08bff'};
+function statText(stats) {
+  const found = new Map();
+  (stats || []).forEach((v, i) => { if (v && STAT_NAMES[i]) found.set(STAT_NAMES[i], v); });
+  for (const [all, label] of [[['str', 'agi', 'sta', 'int', 'spi'], 'all stats'],
+      [['arcane res', 'fire res', 'frost res', 'nature res', 'shadow res'], 'all res']]) {
+    const v = found.get(all[0]);
+    if (v && all.every(n => found.get(n) === v)) { all.forEach(n => found.delete(n)); found.set(label, v); }
+  }
+  return [...found].map(([name, v]) => `+${v} ${name}`).join(' ');
+}
+
 function showSet(cell, c, spec) {
   clearTimeout(timer);
   const current = shown = [cell, c, spec];
@@ -667,22 +691,24 @@ function showSet(cell, c, spec) {
     const a = link(el('td', tr), 'https://www.wowhead.com/wotlk/item=' + item.id, tip);
     const img = icon(a);
     const name = el('span', a, 'Item ' + item.id);
-    const sockets = el('td', tr), ench = el('td', tr, undefined, 'ench');
+    const ench = el('td', tr, undefined, 'stat ench'), sockets = el('td', tr, undefined, 'stat');
     const gemLinks = gems.filter(id => id > 0).map(id => {
-      const g = itemLink(sockets, id), pic = icon(g);
-      pic.classList.add('gem');
-      return [id, pic];
+      const g = itemLink(sockets, id);
+      g.textContent = 'gem';
+      return [id, g];
     });
     const details = simDb.then(db => {
-      for (const [id, pic] of gemLinks) {
+      for (const [id, a] of gemLinks) {
         const gem = db && db.gems.find(g => g.id === id);
-        if (gem) pic.src = `https://wow.zamimg.com/images/wow/icons/medium/${gem.icon}.jpg`;
-        else wowheadIcon(pic, id);
+        if (!gem) { itemInfo(id).then(d => { if (d && d.name) a.textContent = d.name; }); continue; }
+        a.textContent = [statText(gem.stats), META_EXTRA[id]].filter(Boolean).join(' ') || gem.name;
+        a.style.color = GEM_COLORS[gem.color] || '';
       }
       if (!item.enchant) return;
       const e = db && db.enchants.find(e => e.effectId === item.enchant);
       if (!e) { ench.textContent = 'Enchant ' + item.enchant; return; }
-      const label = e.name.replace(/^Enchant [^-]+ - /, '');
+      // enchants with a proc have no stats, so they keep their name
+      const label = statText(e.stats) || e.name.replace(/^Enchant [^-]+ - /, '');
       if (e.spellId) link(ench, 'https://www.wowhead.com/wotlk/spell=' + e.spellId, `spell=${e.spellId}&domain=wotlk`).textContent = label;
       else ench.textContent = label;
     });
